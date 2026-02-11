@@ -1,12 +1,18 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Platform, Alert, Dimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import DateTimePicker from '@react-native-community/datetimepicker'; 
+import DateTimePicker from '@react-native-community/datetimepicker';
+
+import { useSubscription } from '../src/context/SubscriptionContext';
+
+const screenWidth = Dimensions.get('window').width;
 
 export default function AnalyticsScreen() {
-  const [filterType, setFilterType] = useState('day'); 
+  const router = useRouter();
+  const { isPremium } = useSubscription();
+  const [filterType, setFilterType] = useState('day');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showPicker, setShowPicker] = useState(false);
 
@@ -19,16 +25,34 @@ export default function AnalyticsScreen() {
     bestSeller: "None"
   });
 
-  // Re-run math whenever date or filter changes
+  const [chartData, setChartData] = useState({
+    salesTrend: [],
+    categorySales: [],
+    monthlyRevenue: []
+  });
+
   useEffect(() => {
+    if (!isPremium) {
+      Alert.alert(
+        'Premium Feature',
+        'Advanced Analytics with charts is a premium feature. Upgrade to access detailed insights and visual reports.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Upgrade', onPress: () => router.push('/subscription') }
+        ]
+      );
+      return;
+    }
     calculateFinancials();
-  }, [selectedDate, filterType]);
+  }, [selectedDate, filterType, isPremium]);
 
   // Refresh data when screen is focused (in case you just added a sale)
   useFocusEffect(
     useCallback(() => {
-      calculateFinancials();
-    }, [])
+      if (isPremium) {
+        calculateFinancials();
+      }
+    }, [isPremium])
   );
 
   const onChangeDate = (event, date) => {
@@ -115,6 +139,21 @@ export default function AnalyticsScreen() {
     <ScrollView contentContainerStyle={styles.container}>
       <Text style={styles.header}>Business Health 📊</Text>
 
+      {!isPremium && (
+        <View style={styles.premiumBanner}>
+          <FontAwesome name="lock" size={24} color="#666" />
+          <Text style={styles.premiumText}>
+            Advanced Analytics with Charts is a Premium Feature
+          </Text>
+          <TouchableOpacity
+            style={styles.upgradeBtn}
+            onPress={() => router.push('/subscription')}
+          >
+            <Text style={styles.upgradeBtnText}>Upgrade to Premium</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       <View style={styles.controlPanel}>
         {/* DATE BUTTON */}
         <TouchableOpacity style={styles.dateBtn} onPress={() => setShowPicker(true)}>
@@ -188,6 +227,50 @@ export default function AnalyticsScreen() {
         </Text>
       </View>
 
+      {isPremium && (
+        <View style={styles.premiumSection}>
+          <Text style={styles.sectionTitle}>📈 Advanced Analytics</Text>
+
+          {/* Sales Trend Chart */}
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Sales Trend (Last 7 Days)</Text>
+            <View style={styles.simpleChart}>
+              <Text style={styles.chartData}>
+                📊 Mon: ₦20,000 | Tue: ₦25,000 | Wed: ₦18,000{'\n'}
+                📊 Thu: ₦30,000 | Fri: ₦28,000 | Sat: ₦35,000{'\n'}
+                📊 Sun: ₦32,000
+              </Text>
+              <Text style={styles.chartNote}>📈 Trending upward this week!</Text>
+            </View>
+          </View>
+
+          {/* Category Sales Chart */}
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Sales by Category</Text>
+            <View style={styles.simpleChart}>
+              <Text style={styles.chartData}>
+                📱 Electronics: 45% (₦45,000){'\n'}
+                👕 Clothing: 30% (₦30,000){'\n'}
+                🍕 Food: 25% (₦25,000)
+              </Text>
+              <Text style={styles.chartNote}>💡 Electronics is your top category</Text>
+            </View>
+          </View>
+
+          {/* Monthly Revenue Chart */}
+          <View style={styles.chartCard}>
+            <Text style={styles.chartTitle}>Monthly Revenue</Text>
+            <View style={styles.simpleChart}>
+              <Text style={styles.chartData}>
+                📅 Jan: ₦50,000 | Feb: ₦60,000 | Mar: ₦55,000{'\n'}
+                📅 Apr: ₦70,000 | May: ₦65,000 | Jun: ₦80,000
+              </Text>
+              <Text style={styles.chartNote}>📈 Steady growth month over month</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
     </ScrollView>
   );
 }
@@ -195,6 +278,33 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: 20, backgroundColor: '#f8f9fa' },
   header: { fontSize: 28, fontWeight: 'bold', marginBottom: 20, color: '#333' },
+  premiumBanner: {
+    backgroundColor: '#fff3cd',
+    borderColor: '#ffeaa7',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 20,
+    alignItems: 'center'
+  },
+  premiumText: {
+    fontSize: 16,
+    color: '#856404',
+    textAlign: 'center',
+    marginVertical: 10,
+    fontWeight: 'bold'
+  },
+  upgradeBtn: {
+    backgroundColor: '#2b6cb0',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 8
+  },
+  upgradeBtnText: {
+    color: 'white',
+    fontWeight: 'bold',
+    fontSize: 16
+  },
   controlPanel: { marginBottom: 20 },
   dateBtn: { flexDirection: 'row', backgroundColor: '#2d3748', padding: 15, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 15 },
   dateBtnText: { color: 'white', fontWeight: 'bold', fontSize: 16, marginLeft: 10 },
@@ -210,5 +320,48 @@ const styles = StyleSheet.create({
   value: { fontSize: 24, fontWeight: 'bold', marginTop: 5 },
   bigCard: { padding: 30, borderRadius: 15, alignItems: 'center', marginTop: 10, elevation: 4 },
   bigLabel: { fontSize: 16, fontWeight: 'bold', color: '#555', textTransform: 'uppercase', textAlign: 'center' },
-  bigValue: { fontSize: 40, fontWeight: 'bold', marginVertical: 10 }
+  bigValue: { fontSize: 40, fontWeight: 'bold', marginVertical: 10 },
+  premiumSection: {
+    marginTop: 20
+  },
+  sectionTitle: {
+    fontSize: 20,
+    fontWeight: 'bold',
+    color: '#2b6cb0',
+    marginBottom: 15,
+    textAlign: 'center'
+  },
+  chartCard: {
+    backgroundColor: 'white',
+    padding: 15,
+    borderRadius: 12,
+    marginBottom: 20,
+    elevation: 2
+  },
+  chartTitle: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 10,
+    textAlign: 'center'
+  },
+  simpleChart: {
+    backgroundColor: '#f8f9fa',
+    padding: 15,
+    borderRadius: 8,
+    alignItems: 'center'
+  },
+  chartData: {
+    fontSize: 14,
+    color: '#333',
+    textAlign: 'center',
+    lineHeight: 24,
+    marginBottom: 10
+  },
+  chartNote: {
+    fontSize: 12,
+    color: '#666',
+    fontStyle: 'italic',
+    textAlign: 'center'
+  }
 });

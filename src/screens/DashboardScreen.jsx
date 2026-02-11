@@ -1,5 +1,5 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Modal, TextInput, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Image, Modal, TextInput, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import * as ImagePicker from 'expo-image-picker';
@@ -9,6 +9,7 @@ import businessProfileService from '../services/businessProfile';
 import { optimizeImage } from '../utils/imageUpload';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ErrorMessage from '../components/ErrorMessage';
+import FormWrapper from '../components/FormWrapper';
 
 const DashboardScreen = () => {
   const router = useRouter();
@@ -36,6 +37,8 @@ const DashboardScreen = () => {
 
   const loadProfile = async () => {
     setProfileLoading(true);
+    // Clear current profile early to avoid briefly showing a previous user's data
+    setProfile(null);
     try {
       const savedProfile = await businessProfileService.getBusinessProfile();
       setProfile(savedProfile);
@@ -84,7 +87,7 @@ const DashboardScreen = () => {
     if (!result.canceled) {
       try {
         const optimized = await optimizeImage(result.assets[0].uri, 400, 400, 0.7);
-        setEditData({ ...editData, logo: optimized.base64 });
+        setEditData({ ...editData, logo: `data:image/jpeg;base64,${optimized.base64}` });
       } catch (error) {
         Alert.alert('Error', 'Failed to optimize image');
       }
@@ -221,7 +224,8 @@ const DashboardScreen = () => {
       {/* EDIT PROFILE MODAL */}
       <Modal animationType="slide" transparent={true} visible={editModalVisible} onRequestClose={() => setEditModalVisible(false)}>
         <View style={[styles.fullModalOverlay, { backgroundColor: isDark ? '#1a202c' : '#f8f9fa' }]}>
-          <ScrollView contentContainerStyle={styles.editModalContent}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.editModalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setEditModalVisible(false)}>
                 <FontAwesome name="times" size={28} color={textColor} />
@@ -345,7 +349,8 @@ const DashboardScreen = () => {
                 )}
               </TouchableOpacity>
             </View>
-          </ScrollView>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </ScrollView>

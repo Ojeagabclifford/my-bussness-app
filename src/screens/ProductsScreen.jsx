@@ -369,7 +369,7 @@ export default function ProductsScreen() {
           <View style={[styles.deleteModalContent, {backgroundColor: modalBg}]}>
             <Text style={[styles.deleteModalTitle, {color: textColor}]}>Confirm Deletion</Text>
             <Text style={[styles.deleteModalText, {color: secondaryText}]}>
-              Are you sure you want to permanently delete "{selectedProduct?.name}"? This cannot be undone.
+              Are you sure you want to permanently delete &quot;{selectedProduct?.name}&quot;? This cannot be undone.
             </Text>
             <View style={styles.deleteModalButtons}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setDeleteModalVisible(false)}>

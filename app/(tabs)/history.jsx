@@ -1,10 +1,10 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, ScrollView, Alert, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, ScrollView, Alert, ActivityIndicator, TextInput } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useFocusEffect } from 'expo-router';
 // --- FIREBASE IMPORTS ---
-import { collection, getDocs, deleteDoc, doc, getDoc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, deleteDoc, doc, getDoc, updateDoc, arrayUnion, getAuth } from 'firebase/firestore';
 import { db } from '../../firebaseConfig'; 
 
 export default function HistoryScreen() {
@@ -12,6 +12,17 @@ export default function HistoryScreen() {
 	const [loading, setLoading] = useState(false);
 	const [selected, setSelected] = useState(null);
 	const [modalVisible, setModalVisible] = useState(false);
+
+    // Edit sale modal
+    const [editModalVisible, setEditModalVisible] = useState(false);
+    const [editItems, setEditItems] = useState([]);
+    const [editingSaving, setEditingSaving] = useState(false);
+
+    // Expenses-in-sale modal
+    const [expenseModalVisible, setExpenseModalVisible] = useState(false);
+    const [expenseAmount, setExpenseAmount] = useState('');
+    const [expenseDesc, setExpenseDesc] = useState('');
+    const [expenseSaving, setExpenseSaving] = useState(false);
     
     // State for deleting
     const [itemToDeleteId, setItemToDeleteId] = useState(null);
@@ -54,6 +65,106 @@ export default function HistoryScreen() {
 		setSelected(item);
 		setModalVisible(true);
 	};
+
+    const openEdit = () => {
+        if (!selected) return;
+        // Deep copy items for editing
+        setEditItems(selected.items.map(it => ({ ...it })));
+        setEditModalVisible(true);
+    };
+
+    const saveEdit = async () => {
+        if (!selected) return;
+        setEditingSaving(true);
+        try {
+            // Compute deltas and update product stock/sold counts accordingly
+            const updates = editItems.map(async (edited) => {
+                const orig = (selected.items || []).find(i => i.id === edited.id) || { qty: 0 };
+                const deltaQty = (parseInt(edited.qty) || 0) - (parseInt(orig.qty) || 0);
+                if (deltaQty !== 0) {
+                    const prodRef = doc(db, 'products', edited.id);
+                    const prodSnap = await getDoc(prodRef);
+                    if (prodSnap.exists()) {
+                        const data = prodSnap.data();
+                        const newStock = (data.stock || 0) - deltaQty;
+                        const newSold = (data.sold || 0) + deltaQty;
+                        await updateDoc(prodRef, { stock: newStock >= 0 ? newStock : 0, sold: newSold >= 0 ? newSold : 0 });
+                    }
+                }
+            });
+
+            await Promise.all(updates);
+
+            // Recalculate amount
+            const newAmount = editItems.reduce((sum, it) => sum + ((parseFloat(it.sellPrice) || 0) * (parseInt(it.qty) || 0)), 0);
+
+            // Save sale doc
+            const saleRef = doc(db, 'sales_history', selected.id);
+            await updateDoc(saleRef, { items: editItems, amount: newAmount });
+
+            // Update local state
+            const updatedHistory = history.map(h => h.id === selected.id ? { ...h, items: editItems, amount: newAmount } : h);
+            setHistory(updatedHistory);
+            setSelected({ ...selected, items: editItems, amount: newAmount });
+            await AsyncStorage.setItem('sales_history', JSON.stringify(updatedHistory));
+            setEditModalVisible(false);
+            Alert.alert('Success', 'Sale updated and inventory adjusted.');
+        } catch (e) {
+            console.error('Failed to save edited sale', e);
+            Alert.alert('Error', 'Failed to save changes.');
+        } finally {
+            setEditingSaving(false);
+        }
+    };
+
+    const openAddExpense = () => {
+        setExpenseAmount('');
+        setExpenseDesc('');
+        setExpenseModalVisible(true);
+    };
+
+    const saveExpense = async () => {
+        if (!selected) return Alert.alert('Error', 'No sale selected');
+        if (!expenseAmount || isNaN(expenseAmount)) return Alert.alert('Error', 'Enter valid amount');
+        setExpenseSaving(true);
+        try {
+            const auth = getAuth();
+            const user = auth.currentUser;
+            if (!user) return Alert.alert('Error', 'Login required');
+            const expenseObj = { amount: parseFloat(expenseAmount), description: expenseDesc || '', date: new Date().toLocaleDateString(), userId: user.uid, id: Date.now().toString() };
+            const saleRef = doc(db, 'sales_history', selected.id);
+            await updateDoc(saleRef, { expenses: arrayUnion(expenseObj) });
+            // Update local state
+            const updatedHistory = history.map(h => h.id === selected.id ? { ...h, expenses: [...(h.expenses || []), expenseObj] } : h);
+            setHistory(updatedHistory);
+            setSelected({ ...selected, expenses: [...(selected.expenses || []), expenseObj] });
+            await AsyncStorage.setItem('sales_history', JSON.stringify(updatedHistory));
+            setExpenseModalVisible(false);
+            Alert.alert('Success', 'Expense added to sale');
+        } catch (e) {
+            console.error('Failed to add expense', e);
+            Alert.alert('Error', 'Failed to add expense.');
+        } finally {
+            setExpenseSaving(false);
+        }
+    };
+
+    const removeExpenseFromSale = async (expenseId) => {
+        if (!selected) return;
+        try {
+            const existing = selected.expenses || [];
+            const updated = existing.filter(ex => ex.id !== expenseId);
+            const saleRef = doc(db, 'sales_history', selected.id);
+            await updateDoc(saleRef, { expenses: updated });
+            const updatedHistory = history.map(h => h.id === selected.id ? { ...h, expenses: updated } : h);
+            setHistory(updatedHistory);
+            setSelected({ ...selected, expenses: updated });
+            await AsyncStorage.setItem('sales_history', JSON.stringify(updatedHistory));
+        } catch (e) {
+            console.error('Failed to remove expense', e);
+            Alert.alert('Error', 'Failed to remove expense');
+        }
+    };
 
     // --- DELETE LOGIC ---
     const confirmDelete = (id) => {
@@ -173,12 +284,97 @@ export default function HistoryScreen() {
 							{selected ? (
 								<>
 									<Text style={styles.modalTitle}>Receipt • {selected.date}</Text>
+                                    <View style={styles.divider} />
+                                    {/* Expenses Section */}
+                                    {(selected.expenses || []).length > 0 && (
+                                        <>
+                                            <Text style={{fontWeight:'600', marginBottom: 6}}>Expenses</Text>
+                                            {selected.expenses.map((ex) => (
+                                                <View key={ex.id} style={{flexDirection:'row', justifyContent:'space-between', marginBottom:6}}>
+                                                    <Text style={{flex:1}} numberOfLines={1}>{ex.description || 'Expense'}</Text>
+                                                    <Text style={{fontWeight:'700'}}>₦{ex.amount.toLocaleString()}</Text>
+                                                    <TouchableOpacity style={{marginLeft:8}} onPress={() => removeExpenseFromSale(ex.id)}>
+                                                        <FontAwesome name="trash" size={16} color="#e53e3e" />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ))}
+                                            <View style={{height:8}} />
+                                        </>
+                                    )}
+
+                                    <View style={{flexDirection:'row', justifyContent:'space-between', marginTop: 10}}>
+                                        <TouchableOpacity style={styles.smallBtn} onPress={openEdit}>
+                                            <Text style={{color:'#fff', fontWeight:'700'}}>Edit Sale</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity style={[styles.smallBtn, {backgroundColor:'#4a5568'}]} onPress={openAddExpense}>
+                                            <Text style={{color:'#fff', fontWeight:'700'}}>Add Expense</Text>
+                                        </TouchableOpacity>
+                                    </View>
                                     
                                     {/* Scrollable list of items bought */}
                                     <View style={styles.detailList}>
                                     {selected.items.map((it, idx) => (
 										<View key={idx} style={styles.modalRow}>
 											<Text style={{flex:1}} numberOfLines={1}>{it.name} x{it.qty}</Text>
+
+                {/* EDIT SALE MODAL */}
+                <Modal visible={editModalVisible} animationType="slide" transparent>
+                    <View style={styles.modalOverlay}>
+                        <View style={[styles.modalCard, {maxHeight: '85%'}]}>
+                            <TouchableOpacity onPress={() => setEditModalVisible(false)} style={{alignSelf:'flex-end', padding:8}}>
+                                <FontAwesome name="times" size={22} color="#333" />
+                            </TouchableOpacity>
+                            <ScrollView>
+                                <Text style={styles.modalTitle}>Edit Sale Items</Text>
+                                {editItems.map((it, idx) => (
+                                    <View key={it.id || idx} style={{marginBottom:12}}>
+                                        <Text style={{fontWeight:'600'}} numberOfLines={1}>{it.name}</Text>
+                                        <View style={{flexDirection:'row', marginTop:6, alignItems:'center'}}>
+                                            <TextInput style={styles.smallInput} value={String(it.qty)} keyboardType="number-pad" onChangeText={(v) => {
+                                                const copy = [...editItems]; copy[idx] = { ...copy[idx], qty: v }; setEditItems(copy);
+                                            }} />
+                                            <Text style={{marginHorizontal:8}}>x</Text>
+                                            <TextInput style={styles.smallInput} value={String(it.sellPrice)} keyboardType="numeric" onChangeText={(v) => {
+                                                const copy = [...editItems]; copy[idx] = { ...copy[idx], sellPrice: v }; setEditItems(copy);
+                                            }} />
+                                        </View>
+                                    </View>
+                                ))}
+                                <View style={{height:10}} />
+                                <View style={{flexDirection:'row', justifyContent:'space-between'}}>
+                                    <TouchableOpacity style={[styles.smallBtn, {backgroundColor:'#94a3b8'}]} onPress={() => setEditModalVisible(false)}>
+                                        <Text style={{color:'#fff'}}>Cancel</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity style={styles.smallBtn} onPress={saveEdit} disabled={editingSaving}>
+                                        {editingSaving ? <ActivityIndicator color="#fff" /> : <Text style={{color:'#fff'}}>Save Changes</Text>}
+                                    </TouchableOpacity>
+                                </View>
+                            </ScrollView>
+                        </View>
+                    </View>
+                </Modal>
+
+                {/* ADD EXPENSE MODAL */}
+                <Modal visible={expenseModalVisible} animationType="slide" transparent>
+                    <View style={styles.modalOverlay}>
+                        <View style={[styles.modalCard, {maxHeight: '50%'}]}>
+                            <TouchableOpacity onPress={() => setExpenseModalVisible(false)} style={{alignSelf:'flex-end', padding:8}}>
+                                <FontAwesome name="times" size={22} color="#333" />
+                            </TouchableOpacity>
+                            <Text style={styles.modalTitle}>Add Expense to Sale</Text>
+                            <TextInput placeholder="Amount" keyboardType="numeric" value={expenseAmount} onChangeText={setExpenseAmount} style={styles.input} />
+                            <TextInput placeholder="Description (optional)" value={expenseDesc} onChangeText={setExpenseDesc} style={styles.input} />
+                            <View style={{flexDirection:'row', justifyContent:'space-between'}}>
+                                <TouchableOpacity style={[styles.smallBtn, {backgroundColor:'#94a3b8'}]} onPress={() => setExpenseModalVisible(false)}>
+                                    <Text style={{color:'#fff'}}>Cancel</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={styles.smallBtn} onPress={saveExpense} disabled={expenseSaving}>
+                                    {expenseSaving ? <ActivityIndicator color="#fff" /> : <Text style={{color:'#fff'}}>Save Expense</Text>}
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                    </View>
+                </Modal>
 											<Text style={{fontWeight:'bold'}}>₦{(it.sellPrice * it.qty).toLocaleString()}</Text>
 										</View>
 									))}

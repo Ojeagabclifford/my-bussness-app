@@ -6,6 +6,7 @@ import { getAuth } from 'firebase/auth';
 import * as ImagePicker from 'expo-image-picker';
 import { uploadFileUri } from '../src/utils/storageUpload';
 import { showToast } from './components/ToastService';
+import FormWrapper from '../src/components/FormWrapper';
 
 export default function PurchasesScreen() {
   const [supplier, setSupplier] = useState('');
@@ -96,7 +97,7 @@ export default function PurchasesScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20 }}>
+    <FormWrapper style={styles.container} contentStyle={{ padding: 20 }}>
       <Text style={styles.title}>Record Purchase</Text>
 
       <TouchableOpacity style={[styles.input, { justifyContent: 'center', flexDirection: 'row', alignItems: 'center', gap: 10 }]} onPress={pickInvoice}>
@@ -154,7 +155,7 @@ export default function PurchasesScreen() {
 
       <TextInput style={styles.input} placeholder="Total Cost" keyboardType="numeric" value={total} onChangeText={setTotal} />
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}><Text style={styles.btnText}>{saving ? 'Saving...' : 'Save Purchase'}</Text></TouchableOpacity>
-    </ScrollView>
+    </FormWrapper>
   );
 }
 

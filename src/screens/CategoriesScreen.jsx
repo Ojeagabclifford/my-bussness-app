@@ -10,26 +10,6 @@ const CategoriesScreen = () => {
       <Text style={styles.title}>Use app/categories.jsx instead</Text>
     </View>
   );
-
-  const renderCategory = ({ item }) => (
-    <View style={styles.categoryItem}>
-      <Text style={styles.categoryName}>{item.name}</Text>
-      <Text style={styles.categoryCount}>{item.itemCount} items</Text>
-    </View>
-  );
-
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Categories</Text>
-      <FlatList
-        data={categories}
-        keyExtractor={(item) => item.id.toString()}
-        renderItem={renderCategory}
-        numColumns={2}
-        columnWrapperStyle={styles.columnWrapper}
-      />
-    </View>
-  );
 };
 
 const styles = StyleSheet.create({

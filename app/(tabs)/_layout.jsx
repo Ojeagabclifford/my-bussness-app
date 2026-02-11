@@ -47,15 +47,7 @@ export default function TabsLayout() {
         }} 
       />
 
-      {/* 2. CALCULATOR (Sales) */}
-      <Tabs.Screen 
-        name="calculator" 
-        options={{ 
-          title: 'Sales',
-          tabBarIcon: ({ color, size }) => <FontAwesome name="calculator" size={size} color={color} />,
-          headerTitle: 'Point of Sale 💰',
-        }} 
-      />
+      {/* 2. (Removed Add tab) */}
 
       {/* 3. HISTORY (Records) */}
       <Tabs.Screen 
@@ -65,6 +57,16 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size }) => <FontAwesome name="history" size={size} color={color} />,
           headerTitle: 'Sales History 📋',
         }} 
+      />
+
+      4. ADD (Quick Add Screen)
+      <Tabs.Screen
+        name="add"
+        options={{
+          title: 'Add',
+          tabBarIcon: ({ color, size }) => <FontAwesome name="plus" size={size} color={color} />,
+          headerTitle: 'Quick Add ➕',
+        }}
       />
 
       {/* HIDDEN: Settings (accessible via stack navigation from settings button) */}

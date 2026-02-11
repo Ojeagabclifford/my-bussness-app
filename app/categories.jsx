@@ -185,7 +185,7 @@ export default function CategoriesScreen() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Delete Category?</Text>
-            <Text style={styles.modalText}>Are you sure you want to remove "{categoryToDelete?.name}"?</Text>
+            <Text style={styles.modalText}>Are you sure you want to remove &quot;{categoryToDelete?.name}&quot;?</Text>
             <View style={styles.modalButtons}>
               <TouchableOpacity style={[styles.modalBtn, styles.cancelBtn]} onPress={() => setDeleteModalVisible(false)}>
                 <Text style={styles.btnTextBlack}>Cancel</Text>

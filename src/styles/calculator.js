@@ -31,7 +31,7 @@ export default StyleSheet.create({
     borderColor: "#007bff",
   },
 
-  title: {
+  titleSecondary: {
     fontSize: 30,
     fontWeight: "bold",
     color: "#222",
@@ -85,7 +85,7 @@ export default StyleSheet.create({
     marginTop: 5,
   },
 
-  buttonText: {
+  buttonTextSecondary: {
     color: "#fff",
     fontSize: 18,
     fontWeight: "bold",

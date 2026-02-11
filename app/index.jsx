@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { 
   signInWithEmailAndPassword, 
   createUserWithEmailAndPassword, 
@@ -35,9 +36,45 @@ export default function AuthScreen() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (user) {
-        router.replace('/dashboard');
+        // Clear stale local caches on sign-in to avoid showing previous user's data
+        (async () => {
+          try {
+            await AsyncStorage.multiRemove([
+              'inventory',
+              'sales_history',
+              'custom_categories',
+              'notes',
+              'debtors',
+              'creditors',
+              'expense_categories',
+              'business_profile'
+            ]);
+          } catch (e) {
+            console.warn('Failed to clear local cache on sign-in', e);
+          } finally {
+            router.replace('/dashboard');
+          }
+        })();
       } else {
-        setCheckingUser(false);
+        // Clear local cached user data when no user is signed in to avoid leaking previous user info
+        (async () => {
+          try {
+            await AsyncStorage.multiRemove([
+              'inventory',
+              'sales_history',
+              'custom_categories',
+              'notes',
+              'debtors',
+              'creditors',
+              'expense_categories',
+              'business_profile'
+            ]);
+          } catch (e) {
+            console.warn('Failed to clear local cache on auth change', e);
+          } finally {
+            setCheckingUser(false);
+          }
+        })();
       }
     });
     return unsubscribe;

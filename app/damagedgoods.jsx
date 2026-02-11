@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, TextInput, StyleSheet, Alert, ActivityIndicator } from 'react-native';
 import { showToast } from './components/ToastService';
+import FormWrapper from '../src/components/FormWrapper';
 import { collection, getDocs, addDoc, updateDoc, doc } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { getAuth } from 'firebase/auth';
@@ -40,7 +41,7 @@ export default function DamagedGoodsScreen(){
   };
 
   return (
-    <View style={styles.container}>
+    <FormWrapper style={styles.container}>
       <Text style={styles.title}>Damaged / Expired Goods</Text>
       <View style={styles.inputRow}>
         <Text style={styles.label}>Product:</Text>
@@ -53,7 +54,7 @@ export default function DamagedGoodsScreen(){
       <TextInput style={styles.input} placeholder="Quantity damaged" keyboardType="numeric" value={qty} onChangeText={setQty} />
       <TextInput style={[styles.input,{minHeight:80}]} placeholder="Reason" value={reason} onChangeText={setReason} multiline />
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}>{saving ? <ActivityIndicator color="white"/> : <Text style={styles.btnText}>Record Adjustment</Text>}</TouchableOpacity>
-    </View>
+    </FormWrapper>
   );
 }
 

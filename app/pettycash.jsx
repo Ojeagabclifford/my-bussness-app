@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image, ActivityIndicator } from 'react-native';
 import { showToast } from './components/ToastService';
+import FormWrapper from '../src/components/FormWrapper';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { getAuth } from 'firebase/auth';
@@ -33,7 +34,7 @@ export default function PettyCashScreen(){
   };
 
   return (
-    <View style={styles.container}>
+    <FormWrapper style={styles.container}>
       <Text style={styles.title}>Petty Cash</Text>
       <TextInput style={styles.input} placeholder="Amount" keyboardType="numeric" value={amount} onChangeText={setAmount} />
       <TextInput style={[styles.input,{minHeight:80}]} placeholder="Reason" value={reason} onChangeText={setReason} multiline />
@@ -44,7 +45,7 @@ export default function PettyCashScreen(){
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}>
         {saving ? <ActivityIndicator color="white"/> : <Text style={styles.btnText}>Save</Text>}
       </TouchableOpacity>
-    </View>
+    </FormWrapper>
   );
 }
 

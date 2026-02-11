@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import FormWrapper from '../src/components/FormWrapper';
 import { useRouter } from 'expo-router';
 import { showToast } from './components/ToastService';
 import { addDoc, collection } from 'firebase/firestore';
@@ -23,7 +24,7 @@ export default function NotesScreen(){
   };
 
   return (
-    <View style={styles.container}>
+    <FormWrapper style={styles.container}>
       <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
         <Text style={styles.title}>Quick Note</Text>
         <TouchableOpacity onPress={() => router.push('/notes-list')} style={{padding:8}}><Text style={{color:'#2b6cb0',fontWeight:'700'}}>View All</Text></TouchableOpacity>
@@ -31,7 +32,7 @@ export default function NotesScreen(){
       <TextInput style={styles.input} placeholder="Title" value={title} onChangeText={setTitle} />
       <TextInput style={[styles.input,{minHeight:120}]} placeholder="Write note..." value={content} onChangeText={setContent} multiline />
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}>{saving ? <ActivityIndicator color="white" /> : <Text style={styles.btnText}>Save</Text>}</TouchableOpacity>
-    </View>
+    </FormWrapper>
   );
 }
 

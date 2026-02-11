@@ -1,5 +1,6 @@
 import React, { useState, useCallback } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ScrollView, ActivityIndicator, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Image, ActivityIndicator, Alert, ScrollView } from 'react-native';
+import FormWrapper from '../src/components/FormWrapper';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
@@ -109,11 +110,9 @@ export default function InventoryScreen() {
       setUploadingImage(true);
       try {
         const optimized = await optimizeImage(result.assets[0].uri, 800, 800, 0.7);
-        setImageUri(optimized.base64); // Store as base64 for Firebase
-        setStatusMsg({ 
-          text: `Image optimized: ${optimized.sizeInMB.toFixed(2)}MB ✓`, 
-          color: "blue" 
-        });
+        // Store a data URI so downstream code treats it as base64 data
+        setImageUri(`data:image/jpeg;base64,${optimized.base64}`);
+        setStatusMsg({ text: `Image optimized: ${optimized.sizeInMB.toFixed(2)}MB ✓`, color: 'blue' });
         setTimeout(() => setStatusMsg({ text: "", color: "" }), 2000);
       } catch (error) {
         setStatusMsg({ text: `Image error: ${error.message}`, color: "red" });
@@ -150,16 +149,21 @@ export default function InventoryScreen() {
     try {
       let imageUrl = imageUri;
 
-      // If image is selected and is new, optimize and convert to base64
-      if (imageUri && (imageUri.startsWith('data:') || !imageUri.startsWith('http'))) {
-        setStatusMsg({ text: "Processing image...", color: "blue" });
-        
-        if (!imageUri.startsWith('data:')) {
-          // Convert URI to base64
+      // Normalize image input to a data URI (base64) or leave as http URL
+      if (imageUri) {
+        // If it's already an http URL, leave it
+        if (imageUri.startsWith('http')) {
+          imageUrl = imageUri;
+        } else if (imageUri.startsWith('data:')) {
+          imageUrl = imageUri; // data URI already
+        } else if (/^[A-Za-z0-9+/=\s]+$/.test(imageUri) && imageUri.length > 100) {
+          // raw base64 string (no data: prefix)
+          imageUrl = `data:image/jpeg;base64,${imageUri}`;
+        } else {
+          // assume it's a local file URI; convert to base64
+          setStatusMsg({ text: 'Processing image...', color: 'blue' });
           const base64 = await imageUriToBase64(imageUri);
           imageUrl = base64;
-        } else {
-          imageUrl = imageUri; // Already base64
         }
       }
 
@@ -209,7 +213,7 @@ export default function InventoryScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{paddingBottom: 50}}>
+    <FormWrapper style={styles.container} contentStyle={{ paddingBottom: 50 }}>
       <Text style={styles.title}>{editingId ? "Edit (Cloud) ☁️" : "Add (Cloud) ☁️"}</Text>
 
       <TouchableOpacity onPress={pickImage} style={styles.imagePicker}>
@@ -339,8 +343,8 @@ export default function InventoryScreen() {
         </View>
       )}
 
-      <TouchableOpacity 
-        style={[styles.addButton, { backgroundColor: editingId ? 'orange' : '#2b6cb0', opacity: loading ? 0.7 : 1 }]} 
+      <TouchableOpacity
+        style={[styles.addButton, { backgroundColor: editingId ? 'orange' : '#2b6cb0', opacity: loading ? 0.7 : 1 }]}
         onPress={saveProduct}
         disabled={loading}
       >
@@ -356,7 +360,7 @@ export default function InventoryScreen() {
         onBarcodeScanned={handleBarcodeScanned}
         onClose={() => setScannerVisible(false)}
       />
-    </ScrollView>
+    </FormWrapper>
   );
 }
 

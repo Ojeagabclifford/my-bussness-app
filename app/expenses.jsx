@@ -7,6 +7,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { showToast } from './components/ToastService';
 // --- FIREBASE IMPORTS ---
 import { collection, getDocs, doc, updateDoc, deleteDoc, addDoc } from 'firebase/firestore'; 
+import FormWrapper from '../src/components/FormWrapper';
 import { db } from '../firebaseConfig';
 import { getAuth } from 'firebase/auth';
 
@@ -319,7 +320,7 @@ export default function ExpensesScreen() {
   }
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 80 }}>
+    <FormWrapper style={styles.container} contentStyle={{ paddingBottom: 80 }}>
       {/* 1. Summary Section */}
       <View style={styles.summarySection}>
         <Text style={styles.sectionTitle}>All-Time Totals</Text>
@@ -579,7 +580,7 @@ export default function ExpensesScreen() {
           onChange={onChangeDate}
         />
       )}
-    </ScrollView>
+    </FormWrapper>
   );
 }
 

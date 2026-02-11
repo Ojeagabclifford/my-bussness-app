@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image, ActivityIndicator } from 'react-native';
 import { showToast } from './components/ToastService';
+import FormWrapper from '../src/components/FormWrapper';
 import { addDoc, collection } from 'firebase/firestore';
 import { db } from '../firebaseConfig';
 import { getAuth } from 'firebase/auth';
@@ -35,7 +36,7 @@ export default function AssetsScreen(){
   };
 
   return (
-    <View style={styles.container}>
+    <FormWrapper style={styles.container}>
       <Text style={styles.title}>Fixed Asset</Text>
       <TextInput style={styles.input} placeholder="Asset Name" value={name} onChangeText={setName} />
       <TextInput style={styles.input} placeholder="Purchase Price" keyboardType="numeric" value={price} onChangeText={setPrice} />
@@ -46,7 +47,7 @@ export default function AssetsScreen(){
         <Text style={{color: photoUri ? '#111' : '#888'}}>{photoUri ? 'Photo attached (tap to change)' : 'Attach Photo (optional)'}</Text>
       </TouchableOpacity>
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}>{saving ? <ActivityIndicator color="white" /> : <Text style={styles.btnText}>Save</Text>}</TouchableOpacity>
-    </View>
+    </FormWrapper>
   );
 }
 

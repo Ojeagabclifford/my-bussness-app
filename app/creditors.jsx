@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, ActivityIndicator } from 'react-native';
+import FormWrapper from '../src/components/FormWrapper';
 import { useRouter } from 'expo-router';
 import { showToast } from './components/ToastService';
 import { addDoc, collection } from 'firebase/firestore';
@@ -25,7 +26,7 @@ export default function CreditorsScreen(){
   };
 
   return (
-    <View style={styles.container}>
+    <FormWrapper style={styles.container}>
       <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>
         <Text style={styles.title}>Add Creditor</Text>
         <TouchableOpacity onPress={() => router.push('/creditors-list')} style={{padding:8}}><Text style={{color:'#2b6cb0',fontWeight:'700'}}>View All</Text></TouchableOpacity>
@@ -35,7 +36,7 @@ export default function CreditorsScreen(){
       <TextInput style={styles.input} placeholder="Amount Owed" keyboardType="numeric" value={amount} onChangeText={setAmount} />
       <TextInput style={styles.input} placeholder="Due Date (optional)" value={dueDate} onChangeText={setDueDate} />
       <TouchableOpacity style={styles.btn} onPress={save} disabled={saving}>{saving ? <ActivityIndicator color="white" /> : <Text style={styles.btnText}>Save</Text>}</TouchableOpacity>
-    </View>
+    </FormWrapper>
   );
 }
 

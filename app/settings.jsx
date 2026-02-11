@@ -2,13 +2,19 @@ import React, { useState, useCallback } from 'react';
 import { View, Text, StyleSheet, Switch, TouchableOpacity, ScrollView, Alert, Modal, TextInput, ActivityIndicator } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import FormWrapper from '../src/components/FormWrapper';
+import { KeyboardAvoidingView, Platform } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebaseConfig';
 import businessProfileService from '../src/services/businessProfile';
+import { useSubscription } from '../src/context/SubscriptionContext';
+import exportService from '../src/services/exportService';
+import cloudBackupService from '../src/services/cloudBackupService';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { isPremium } = useSubscription();
   const [isDark, setIsDark] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [lowStockAlerts, setLowStockAlerts] = useState(true);
@@ -92,6 +98,23 @@ export default function SettingsScreen() {
   const handleLogout = async () => {
     try {
       await signOut(auth);
+      // Clear user-specific local caches to avoid leaking previous user data
+      try {
+        await AsyncStorage.multiRemove([
+          'inventory',
+          'sales_history',
+          'custom_categories',
+          'notes',
+          'debtors',
+          'creditors',
+          'expense_categories',
+          'business_profile'
+        ]);
+      } catch (e) {
+        // non-fatal
+        console.warn('Failed to clear local user data on logout', e);
+      }
+
       router.replace('/');
     } catch (error) {
       Alert.alert('Error', error.message);
@@ -99,20 +122,121 @@ export default function SettingsScreen() {
   };
 
   const exportData = async () => {
-    try {
-      const products = await AsyncStorage.getItem('inventory');
-      const categories = await AsyncStorage.getItem('custom_categories');
-      const exportData = {
-        products: JSON.parse(products || '[]'),
-        categories: JSON.parse(categories || '[]'),
-        exportDate: new Date().toISOString(),
-      };
-      
-      // In real app, you'd send this to email or cloud
-      Alert.alert('Success', `Data ready for export:\n${JSON.stringify(exportData, null, 2)}`);
-    } catch (error) {
-      Alert.alert('Error', 'Failed to export data');
+    if (!isPremium) {
+      Alert.alert(
+        'Premium Feature',
+        'PDF and Excel export is a premium feature. Upgrade to export your data.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Upgrade', onPress: () => router.push('/subscription') }
+        ]
+      );
+      return;
     }
+
+    Alert.alert(
+      'Export Data',
+      'Choose export format:',
+      [
+        {
+          text: 'PDF Report',
+          onPress: async () => {
+            try {
+              const products = await AsyncStorage.getItem('inventory');
+              const sales = await AsyncStorage.getItem('sales_history');
+              const productData = products ? JSON.parse(products) : [];
+              const salesData = sales ? JSON.parse(sales) : [];
+
+              await exportService.exportToPDF(productData, 'products');
+              Alert.alert('Success', 'PDF exported successfully!');
+            } catch (error) {
+              Alert.alert('Error', 'Failed to export PDF');
+            }
+          }
+        },
+        {
+          text: 'Sales PDF',
+          onPress: async () => {
+            try {
+              const sales = await AsyncStorage.getItem('sales_history');
+              const salesData = sales ? JSON.parse(sales) : [];
+
+              await exportService.exportToPDF(salesData, 'sales');
+              Alert.alert('Success', 'Sales PDF exported successfully!');
+            } catch (error) {
+              Alert.alert('Error', 'Failed to export sales PDF');
+            }
+          }
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel'
+        }
+      ]
+    );
+  };
+
+  const backupToCloud = async () => {
+    if (!isPremium) {
+      Alert.alert(
+        'Premium Feature',
+        'Cloud backup is a premium feature. Upgrade to backup your data to the cloud.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Upgrade', onPress: () => router.push('/subscription') }
+        ]
+      );
+      return;
+    }
+
+    try {
+      const result = await cloudBackupService.backupData();
+      if (result.success) {
+        Alert.alert('Success', result.message);
+      } else {
+        Alert.alert('Backup Failed', result.error);
+      }
+    } catch (error) {
+      Alert.alert('Error', 'Failed to backup data');
+    }
+  };
+
+  const restoreFromCloud = async () => {
+    if (!isPremium) {
+      Alert.alert(
+        'Premium Feature',
+        'Cloud restore is a premium feature.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Upgrade', onPress: () => router.push('/subscription') }
+        ]
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Restore from Cloud',
+      'This will replace your local data with cloud data. Continue?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Restore',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const result = await cloudBackupService.restoreData();
+              if (result.success) {
+                Alert.alert('Success', result.message + ' Please restart the app.');
+              } else {
+                Alert.alert('Restore Failed', result.error);
+              }
+            } catch (error) {
+              Alert.alert('Error', 'Failed to restore data');
+            }
+          }
+        }
+      ]
+    );
   };
 
   const factoryReset = () => {
@@ -245,10 +369,34 @@ export default function SettingsScreen() {
         <TouchableOpacity style={styles.settingRow} onPress={exportData}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <FontAwesome name="download" size={24} color="#48bb78" style={{ marginRight: 15 }} />
-            <Text style={[styles.label, { color: themeText }]}>Export Data</Text>
+            <Text style={[styles.label, { color: themeText }]}>Export Data {isPremium ? '(PDF/Excel)' : '(Premium)'}</Text>
           </View>
           <FontAwesome name="chevron-right" size={20} color={secondaryText} />
         </TouchableOpacity>
+
+        {isPremium && (
+          <>
+            <View style={[styles.divider, { backgroundColor: isDark ? '#4a5568' : '#e0e0e0' }]} />
+
+            <TouchableOpacity style={styles.settingRow} onPress={backupToCloud}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <FontAwesome name="cloud-upload" size={24} color="#3182ce" style={{ marginRight: 15 }} />
+                <Text style={[styles.label, { color: themeText }]}>Backup to Cloud</Text>
+              </View>
+              <FontAwesome name="chevron-right" size={20} color={secondaryText} />
+            </TouchableOpacity>
+
+            <View style={[styles.divider, { backgroundColor: isDark ? '#4a5568' : '#e0e0e0' }]} />
+
+            <TouchableOpacity style={styles.settingRow} onPress={restoreFromCloud}>
+              <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <FontAwesome name="cloud-download" size={24} color="#9f7aea" style={{ marginRight: 15 }} />
+                <Text style={[styles.label, { color: themeText }]}>Restore from Cloud</Text>
+              </View>
+              <FontAwesome name="chevron-right" size={20} color={secondaryText} />
+            </TouchableOpacity>
+          </>
+        )}
 
         <View style={[styles.divider, { backgroundColor: isDark ? '#4a5568' : '#e0e0e0' }]} />
 
@@ -256,6 +404,18 @@ export default function SettingsScreen() {
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>
             <FontAwesome name="refresh" size={24} color="#ed8936" style={{ marginRight: 15 }} />
             <Text style={[styles.label, { color: themeText }]}>Factory Reset</Text>
+          </View>
+          <FontAwesome name="chevron-right" size={20} color={secondaryText} />
+        </TouchableOpacity>
+      </View>
+
+      {/* PREMIUM SECTION */}
+      <Text style={[styles.sectionHeader, { color: themeText }]}>PREMIUM</Text>
+      <View style={[styles.card, { backgroundColor: themeCard }]}>
+        <TouchableOpacity style={styles.settingRow} onPress={() => router.push('/subscription')}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <FontAwesome name="star" size={24} color="#FFD700" style={{ marginRight: 15 }} />
+            <Text style={[styles.label, { color: themeText }]}>Premium Features</Text>
           </View>
           <FontAwesome name="chevron-right" size={20} color={secondaryText} />
         </TouchableOpacity>
@@ -281,7 +441,8 @@ export default function SettingsScreen() {
       {/* CHANGE PASSWORD MODAL */}
       <Modal animationType="slide" transparent={true} visible={passwordModalVisible} onRequestClose={() => setPasswordModalVisible(false)}>
         <View style={[styles.modalOverlay, { backgroundColor: isDark ? '#1a202c' : '#f8f9fa' }]}>
-          <ScrollView contentContainerStyle={styles.modalContent}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
+            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.modalContent}>
             <View style={styles.modalHeader}>
               <TouchableOpacity onPress={() => setPasswordModalVisible(false)}>
                 <FontAwesome name="times" size={28} color={themeText} />
@@ -291,7 +452,7 @@ export default function SettingsScreen() {
             </View>
 
             <View style={[styles.passwordInputBox, { backgroundColor: themeCard }]}>
-              <Text style={[styles.label, { color: themeText, marginBottom: 10 }]}>Current Password</Text>
+              <Text style={[styles.passwordLabel, { color: themeText, marginBottom: 10 }]}>Current Password</Text>
               <View style={styles.passwordInput}>
                 <TextInput
                   secureTextEntry={!showPasswords.current}
@@ -306,7 +467,7 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               </View>
 
-              <Text style={[styles.label, { color: themeText, marginTop: 15, marginBottom: 10 }]}>New Password</Text>
+              <Text style={[styles.passwordLabel, { color: themeText, marginTop: 15, marginBottom: 10 }]}>New Password</Text>
               <View style={styles.passwordInput}>
                 <TextInput
                   secureTextEntry={!showPasswords.new}
@@ -321,7 +482,7 @@ export default function SettingsScreen() {
                 </TouchableOpacity>
               </View>
 
-              <Text style={[styles.label, { color: themeText, marginTop: 15, marginBottom: 10 }]}>Confirm Password</Text>
+              <Text style={[styles.passwordLabel, { color: themeText, marginTop: 15, marginBottom: 10 }]}>Confirm Password</Text>
               <View style={styles.passwordInput}>
                 <TextInput
                   secureTextEntry={!showPasswords.confirm}
@@ -351,7 +512,8 @@ export default function SettingsScreen() {
                 </>
               )}
             </TouchableOpacity>
-          </ScrollView>
+            </ScrollView>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </ScrollView>
@@ -374,7 +536,7 @@ const styles = StyleSheet.create({
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingBottom: 20, borderBottomWidth: 1, borderBottomColor: '#e0e0e0' },
   modalTitle: { fontSize: 22, fontWeight: 'bold' },
   passwordInputBox: { margin: 15, padding: 20, borderRadius: 12, elevation: 2 },
-  label: { fontSize: 14, fontWeight: '600', marginTop: 10 },
+  passwordLabel: { fontSize: 14, fontWeight: '600', marginTop: 10 },
   passwordInput: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#ddd', borderRadius: 8, paddingRight: 12 },
   input: { padding: 12, fontSize: 14 },
   savePasswordBtn: { backgroundColor: '#2b6cb0', marginHorizontal: 15, marginTop: 25, marginBottom: 20, padding: 15, borderRadius: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' }
